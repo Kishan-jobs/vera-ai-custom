@@ -32,3 +32,6 @@ Thumbs.db
 
 # Local PostgreSQL test data if created locally
 .pgdata/
+.vercel/
+backend/.vercel/
+frontend/.vercel/

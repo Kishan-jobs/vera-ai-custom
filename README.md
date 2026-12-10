@@ -1,5 +1,8 @@
 # VeraAI — Smart WhatsApp Assistant for Local Businesses
 
+**Live Demo:** **[https://veraai-web.vercel.app](https://veraai-web.vercel.app)** · **API & Swagger Docs:** **[https://veraai-api.vercel.app/api/docs](https://veraai-api.vercel.app/api/docs)**  
+*(Demo Sign-In: click **`Admin: admin@veraai.local`** or **`Operator: operator@veraai.local`** on the login screen — password `ChangeMe123!`)*
+
 **VeraAI** is an AI-powered communication platform that helps local businesses—like **restaurants, dental clinics, salons, and pharmacies**—talk to their owners and customers on WhatsApp **automatically, accurately, and without spam**.
 
 Instead of sending boring copy-paste blasts, VeraAI looks at what is actually happening in a business right now and writes one helpful, personalized message—while giving the team a live dashboard to track every reply.
