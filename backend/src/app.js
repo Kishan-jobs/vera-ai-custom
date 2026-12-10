@@ -22,11 +22,19 @@ import { usersRouter } from './modules/users/users.routes.js';
 
 export function createApp() {
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(
     cors({
-      origin: env.CORS_ORIGIN === '*' ? true : env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+      origin: (origin, callback) => {
+        if (!origin || env.CORS_ORIGIN === '*') return callback(null, true);
+        const allowed = env.CORS_ORIGIN.split(',').map((s) => s.trim());
+        if (allowed.includes(origin) || origin.endsWith('.vercel.app')) {
+          return callback(null, true);
+        }
+        return callback(null, false);
+      },
       credentials: true,
     }),
   );
