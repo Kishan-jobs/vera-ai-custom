@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+  VIEWER
+}
+
+model User {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  name          String
+  passwordHash  String
+  role          UserRole       @default(OPERATOR)
+  isActive      Boolean        @default(true)
+  lastLoginAt   DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+  refreshTokens RefreshToken[]
+  auditLogs     AuditLog[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model Category {
+  id           String   @id @default(uuid())
+  slug         String   @unique
+  name         String
+  version      Int      @default(1)
+  voiceTone    String   @default("peer_clinical")
+  vocabTaboo   Json     @default("[]")
+  offerCatalog Json     @default("[]")
+  peerStats    Json     @default("{}")
+  digest       Json     @default("[]")
+  rawPayload   Json     @default("{}")
+  isDemo       Boolean  @default(false)
+  storedAt     DateTime @default(now())
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Merchant {
+  id                  String   @id @default(uuid())
+  externalId          String   @unique
+  version             Int      @default(1)
+  name                String
+  ownerFirstName      String   @default("")
+  categorySlug        String   @default("general")
+  locality            String   @default("")
+  city                String   @default("")
+  verified            Boolean  @default(false)
+  languages           Json     @default("[\"en\"]")
+  subscription        Json     @default("{}")
+  performance         Json     @default("{}")
+  offers              Json     @default("[]")
+  signals             Json     @default("[]")
+  customerAggregate   Json     @default("{}")
+  conversationHistory Json     @default("[]")
+  reviewThemes        Json     @default("[]")
+  rawPayload          Json     @default("{}")
+  autoReplyCount      Int      @default(0)
+  status              String   @default("ACTIVE")
+  isDemo              Boolean  @default(false)
+  storedAt            DateTime @default(now())
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([categorySlug])
+  @@index([status])
+}
+
+model Customer {
+  id                 String   @id @default(uuid())
+  externalId         String   @unique
+  version            Int      @default(1)
+  merchantExternalId String?
+  name               String
+  languagePref       String   @default("english")
+  state              String   @default("active")
+  relationship       Json     @default("{}")
+  preferences        Json     @default("{}")
+  consent            Json     @default("{}")
+  rawPayload         Json     @default("{}")
+  isDemo             Boolean  @default(false)
+  storedAt           DateTime @default(now())
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  @@index([merchantExternalId])
+}
+
+model Trigger {
+  id                 String    @id @default(uuid())
+  externalId         String    @unique
+  version            Int       @default(1)
+  kind               String
+  scope              String    @default("merchant")
+  merchantExternalId String
+  customerExternalId String?
+  urgency            Int       @default(1)
+  suppressionKey     String    @default("")
+  expiresAt          DateTime?
+  payload            Json      @default("{}")
+  rawPayload         Json      @default("{}")
+  status             String    @default("PENDING")
+  isDemo             Boolean   @default(false)
+  storedAt           DateTime  @default(now())
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  @@index([kind])
+  @@index([merchantExternalId])
+  @@index([suppressionKey])
+  @@index([status])
+}
+
+model SuppressionRecord {
+  id                 String   @id @default(uuid())
+  suppressionKey     String   @unique
+  merchantExternalId String?
+  triggerExternalId  String?
+  createdAt          DateTime @default(now())
+}
+
+model Conversation {
+  id                 String    @id @default(uuid())
+  conversationId     String    @unique
+  merchantExternalId String
+  customerExternalId String?
+  triggerExternalId  String?
+  categorySlug       String?
+  triggerKind        String?
+  isActive           Boolean   @default(true)
+  status             String    @default("ACTIVE")
+  turnNumber         Int       @default(1)
+  autoReplyCount     Int       @default(0)
+  autoReplyMessages  Json      @default("[]")
+  lastIntent         String?
+  metadata           Json      @default("{}")
+  isDemo             Boolean   @default(false)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  messages           Message[]
+
+  @@index([merchantExternalId])
+  @@index([status])
+}
+
+model Message {
+  id             String       @id @default(uuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [conversationId], onDelete: Cascade)
+  senderRole     String
+  sendAs         String?
+  body           String
+  cta            String?
+  action         String?
+  waitSeconds    Int?
+  detectedIntent String?
+  rationale      String?
+  usedFallback   Boolean      @default(false)
+  turnNumber     Int          @default(1)
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId])
+  @@index([createdAt])
+}
+
+model PromptTemplate {
+  id           String   @id @default(uuid())
+  key          String
+  name         String
+  description  String   @default("")
+  version      Int      @default(1)
+  systemPrompt String
+  userTemplate String
+  isActive     Boolean  @default(true)
+  createdBy    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([key, version])
+  @@index([key, isActive])
+}
+
+model AiExecutionLog {
+  id                 String   @id @default(uuid())
+  operation          String
+  provider           String
+  model              String
+  promptKey          String?
+  promptVersion      Int?
+  triggerKind        String?
+  merchantExternalId String?
+  conversationId     String?
+  status             String
+  fallbackReason     String?
+  validationErrors   Json     @default("[]")
+  latencyMs          Int      @default(0)
+  inputTokens        Int?
+  outputTokens       Int?
+  promptPreview      String?
+  rawOutput          String?
+  finalOutput        Json?
+  isDemo             Boolean  @default(false)
+  createdAt          DateTime @default(now())
+
+  @@index([status])
+  @@index([provider])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  key         String   @id
+  value       Json
+  description String   @default("")
+  updatedBy   String?
+  updatedAt   DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  userEmail  String?
+  action     String
+  resource   String
+  resourceId String?
+  details    Json     @default("{}")
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: vera-ai-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-vera}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-vera_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-vera_ai}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - vera_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-vera} -d ${POSTGRES_DB:-vera_ai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  vera_pgdata:
