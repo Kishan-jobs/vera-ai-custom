@@ -34,6 +34,19 @@ merchantsRouter.get('/categories', async (_req, res, next) => {
   }
 });
 
+merchantsRouter.get('/customers', async (req, res, next) => {
+  try {
+    const merchantId = req.query.merchantId ? String(req.query.merchantId) : undefined;
+    const items = await prisma.customer.findMany({
+      where: merchantId ? { merchantExternalId: merchantId } : {},
+      orderBy: { createdAt: 'desc' },
+    });
+    res.json({ items });
+  } catch (err) {
+    next(err);
+  }
+});
+
 merchantsRouter.post('/categories', requireRole('ADMIN', 'MANAGER'), async (req, res, next) => {
   try {
     const schema = z.object({

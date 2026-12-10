@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CheckCircle2, Eye, Plus, Search, Store, Trash2 } from 'lucide-react';
+import { CheckCircle2, Eye, FolderPlus, Pencil, Plus, Search, Store, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '../components/ui/badge.jsx';
 import { Button } from '../components/ui/button.jsx';
@@ -11,6 +11,18 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { apiRequest } from '../lib/api.js';
 
+const EMPTY_MERCHANT_FORM = {
+  externalId: '',
+  name: '',
+  ownerFirstName: '',
+  categorySlug: 'dentists',
+  locality: '',
+  city: '',
+  verified: true,
+  languages: 'en, hi',
+  offerTitle: '',
+};
+
 export function MerchantsPage() {
   const { hasRole } = useAuth();
   const { toast } = useToast();
@@ -20,17 +32,16 @@ export function MerchantsPage() {
   const [categoryFilter, setCategoryFilter] = useState('');
   const [sourceFilter, setSourceFilter] = useState('');
   const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
+  const [categoryModalOpen, setCategoryModalOpen] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
 
-  const [form, setForm] = useState({
+  const [form, setForm] = useState(EMPTY_MERCHANT_FORM);
+  const [catForm, setCatForm] = useState({
+    slug: '',
     name: '',
-    ownerFirstName: '',
-    categorySlug: 'dentists',
-    locality: '',
-    city: '',
-    verified: true,
-    languages: 'en, hi',
-    offerTitle: '',
+    voiceTone: 'peer_clinical',
+    vocabTaboo: 'cheap, free, guaranteed',
   });
 
   const { data: catData } = useQuery({
@@ -55,25 +66,36 @@ export function MerchantsPage() {
     queryFn: () => apiRequest(`/api/v1/merchants/${selectedId}`),
   });
 
-  const createMutation = useMutation({
-    mutationFn: (payload) => apiRequest('/api/v1/merchants', { method: 'POST', body: payload }),
-    onSuccess: () => {
+  const saveMerchantMutation = useMutation({
+    mutationFn: ({ id, payload }) =>
+      id
+        ? apiRequest(`/api/v1/merchants/${id}`, { method: 'PATCH', body: payload })
+        : apiRequest('/api/v1/merchants', { method: 'POST', body: payload }),
+    onSuccess: (_res, vars) => {
       queryClient.invalidateQueries({ queryKey: ['merchants'] });
+      queryClient.invalidateQueries({ queryKey: ['merchant-detail', vars.id] });
       queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
       setModalOpen(false);
-      setForm({
-        name: '',
-        ownerFirstName: '',
-        categorySlug: 'dentists',
-        locality: '',
-        city: '',
-        verified: true,
-        languages: 'en, hi',
-        offerTitle: '',
+      setEditingId(null);
+      setForm(EMPTY_MERCHANT_FORM);
+      toast({
+        title: vars.id ? 'Merchant Updated' : 'Merchant Created',
+        description: 'Persisted to Neon PostgreSQL.',
       });
-      toast({ title: 'Merchant Created', description: 'Saved as a live merchant in PostgreSQL.' });
     },
     onError: (err) => toast({ title: 'Error', description: err.message, variant: 'destructive' }),
+  });
+
+  const createCategoryMutation = useMutation({
+    mutationFn: (payload) => apiRequest('/api/v1/merchants/categories', { method: 'POST', body: payload }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['categories'] });
+      queryClient.invalidateQueries({ queryKey: ['analytics-overview'] });
+      setCategoryModalOpen(false);
+      setCatForm({ slug: '', name: '', voiceTone: 'peer_clinical', vocabTaboo: 'cheap, free, guaranteed' });
+      toast({ title: 'Category Saved', description: 'Voice tone and taboo words updated.' });
+    },
+    onError: (err) => toast({ title: 'Category error', description: err.message, variant: 'destructive' }),
   });
 
   const deleteMutation = useMutation({
@@ -87,17 +109,52 @@ export function MerchantsPage() {
     onError: (err) => toast({ title: 'Delete failed', description: err.message, variant: 'destructive' }),
   });
 
-  const handleCreate = (e) => {
+  const openCreateModal = () => {
+    setEditingId(null);
+    setForm(EMPTY_MERCHANT_FORM);
+    setModalOpen(true);
+  };
+
+  const openEditModal = (m) => {
+    setEditingId(m.externalId);
+    setForm({
+      externalId: m.externalId,
+      name: m.name || '',
+      ownerFirstName: m.ownerFirstName || '',
+      categorySlug: m.categorySlug || 'dentists',
+      locality: m.locality || '',
+      city: m.city || '',
+      verified: Boolean(m.verified),
+      languages: Array.isArray(m.languages) ? m.languages.join(', ') : 'en',
+      offerTitle: m.offers?.[0]?.title || '',
+    });
+    setModalOpen(true);
+  };
+
+  const handleSaveMerchant = (e) => {
     e.preventDefault();
-    createMutation.mutate({
-      name: form.name,
-      ownerFirstName: form.ownerFirstName,
-      categorySlug: form.categorySlug,
-      locality: form.locality,
-      city: form.city,
-      verified: form.verified,
-      languages: form.languages.split(',').map((s) => s.trim()).filter(Boolean),
-      offers: form.offerTitle ? [{ title: form.offerTitle, status: 'active' }] : [],
+    saveMerchantMutation.mutate({
+      id: editingId,
+      payload: {
+        name: form.name,
+        ownerFirstName: form.ownerFirstName,
+        categorySlug: form.categorySlug,
+        locality: form.locality,
+        city: form.city,
+        verified: form.verified,
+        languages: form.languages.split(',').map((s) => s.trim()).filter(Boolean),
+        offers: form.offerTitle ? [{ title: form.offerTitle, status: 'active' }] : [],
+      },
+    });
+  };
+
+  const handleCreateCategory = (e) => {
+    e.preventDefault();
+    createCategoryMutation.mutate({
+      slug: catForm.slug.toLowerCase().trim(),
+      name: catForm.name.trim(),
+      voiceTone: catForm.voiceTone.trim(),
+      vocabTaboo: catForm.vocabTaboo.split(',').map((s) => s.trim()).filter(Boolean),
     });
   };
 
@@ -110,15 +167,23 @@ export function MerchantsPage() {
         <div>
           <h2 className="text-lg font-bold tracking-tight">Merchant Directory</h2>
           <p className="text-xs text-muted-foreground">
-            Manage 4-context merchant profiles, active offers, and verification status
+            Manage 4-context merchant profiles, category voices/taboo words, and offers
           </p>
         </div>
-        {hasRole('ADMIN', 'MANAGER', 'OPERATOR') && (
-          <Button size="sm" onClick={() => setModalOpen(true)}>
-            <Plus className="h-4 w-4" />
-            Add Merchant
-          </Button>
-        )}
+        <div className="flex flex-wrap gap-2">
+          {hasRole('ADMIN', 'MANAGER') && (
+            <Button variant="outline" size="sm" onClick={() => setCategoryModalOpen(true)}>
+              <FolderPlus className="h-4 w-4" />
+              Add Category
+            </Button>
+          )}
+          {hasRole('ADMIN', 'MANAGER', 'OPERATOR') && (
+            <Button size="sm" onClick={openCreateModal}>
+              <Plus className="h-4 w-4" />
+              Add Merchant
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filters */}
@@ -133,11 +198,7 @@ export function MerchantsPage() {
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          <Select
-            className="w-44"
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-          >
+          <Select className="w-44" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
             <option value="">All Categories</option>
             {categories.map((c) => (
               <option key={c.slug} value={c.slug}>
@@ -145,11 +206,7 @@ export function MerchantsPage() {
               </option>
             ))}
           </Select>
-          <Select
-            className="w-40"
-            value={sourceFilter}
-            onChange={(e) => setSourceFilter(e.target.value)}
-          >
+          <Select className="w-40" value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)}>
             <option value="">All Sources</option>
             <option value="live">Live Only</option>
             <option value="demo">Seeded Demo</option>
@@ -207,33 +264,28 @@ export function MerchantsPage() {
                       {[m.locality, m.city].filter(Boolean).join(', ') || '—'}
                     </td>
                     <td className="px-4 py-3">
-                      <div className="flex items-center gap-1.5">
-                        {m.verified ? (
-                          <Badge variant="default">
-                            <CheckCircle2 className="h-3 w-3" /> Verified
-                          </Badge>
-                        ) : (
-                          <Badge variant="warning">Unverified</Badge>
-                        )}
-                      </div>
+                      {m.verified ? (
+                        <Badge variant="default">
+                          <CheckCircle2 className="h-3 w-3" /> Verified
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning">Unverified</Badge>
+                      )}
                     </td>
                     <td className="px-4 py-3">
-                      {m.isDemo ? (
-                        <Badge variant="warning">Seeded Demo</Badge>
-                      ) : (
-                        <Badge variant="info">Live</Badge>
-                      )}
+                      {m.isDemo ? <Badge variant="warning">Seeded Demo</Badge> : <Badge variant="info">Live</Badge>}
                     </td>
                     <td className="px-4 py-3 text-right">
                       <div className="flex justify-end gap-1">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setSelectedId(m.externalId)}
-                        >
+                        <Button variant="ghost" size="sm" onClick={() => setSelectedId(m.externalId)}>
                           <Eye className="h-3.5 w-3.5" />
                           Inspect
                         </Button>
+                        {hasRole('ADMIN', 'MANAGER', 'OPERATOR') && (
+                          <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => openEditModal(m)} title="Edit merchant">
+                            <Pencil className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
                         {hasRole('ADMIN', 'MANAGER') && (
                           <Button
                             variant="ghost"
@@ -254,10 +306,13 @@ export function MerchantsPage() {
         </CardContent>
       </Card>
 
-      {/* Create Merchant Modal */}
+      {/* Create / Edit Merchant Modal */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent title="Add Live Merchant" description="Creates a versioned merchant profile in PostgreSQL.">
-          <form onSubmit={handleCreate} className="space-y-3.5">
+        <DialogContent
+          title={editingId ? `Edit Merchant (${editingId})` : 'Add Live Merchant'}
+          description="Saves a versioned merchant context directly to PostgreSQL."
+        >
+          <form onSubmit={handleSaveMerchant} className="space-y-3.5">
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="mb-1 block text-xs font-medium">Business Name *</label>
@@ -338,8 +393,62 @@ export function MerchantsPage() {
               <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={createMutation.isPending}>
-                {createMutation.isPending ? 'Saving...' : 'Create Merchant'}
+              <Button type="submit" disabled={saveMerchantMutation.isPending}>
+                {saveMerchantMutation.isPending ? 'Saving...' : editingId ? 'Save Changes' : 'Create Merchant'}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add Category Modal */}
+      <Dialog open={categoryModalOpen} onOpenChange={setCategoryModalOpen}>
+        <DialogContent
+          title="Add or Update Category"
+          description="Defines category voice tone and vocab_taboo guardrails enforced on AI output."
+        >
+          <form onSubmit={handleCreateCategory} className="space-y-3 text-xs">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block font-medium">Category Slug *</label>
+                <Input
+                  required
+                  value={catForm.slug}
+                  onChange={(e) => setCatForm({ ...catForm, slug: e.target.value })}
+                  placeholder="gyms"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block font-medium">Display Name *</label>
+                <Input
+                  required
+                  value={catForm.name}
+                  onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
+                  placeholder="Fitness & Gyms"
+                />
+              </div>
+            </div>
+            <div>
+              <label className="mb-1 block font-medium">Voice Tone</label>
+              <Input
+                value={catForm.voiceTone}
+                onChange={(e) => setCatForm({ ...catForm, voiceTone: e.target.value })}
+                placeholder="coach_motivating"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-medium">Taboo Words (comma-separated, blocked by validator)</label>
+              <Input
+                value={catForm.vocabTaboo}
+                onChange={(e) => setCatForm({ ...catForm, vocabTaboo: e.target.value })}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="outline" onClick={() => setCategoryModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={createCategoryMutation.isPending}>
+                Save Category
               </Button>
             </div>
           </form>

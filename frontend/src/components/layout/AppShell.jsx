@@ -1,12 +1,15 @@
+import { useQuery } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
   Activity,
   Bot,
+  Command,
   LayoutDashboard,
   LogOut,
   Menu,
   MessageSquare,
   Moon,
+  Search,
   Settings,
   Sliders,
   Sparkles,
@@ -16,13 +19,16 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { useState } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
+import { apiRequest } from '../../lib/api.js';
 import { cn } from '../../lib/utils.js';
 import { Badge } from '../ui/badge.jsx';
 import { Button } from '../ui/button.jsx';
+import { Dialog, DialogContent } from '../ui/dialog.jsx';
+import { Input } from '../ui/input.jsx';
 
 const NAV_ITEMS = [
   { to: '/', label: 'Overview', icon: LayoutDashboard, roles: ['ADMIN', 'MANAGER', 'OPERATOR', 'VIEWER'] },
@@ -39,10 +45,62 @@ export function AppShell() {
   const { user, logout, hasRole } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [cmdQuery, setCmdQuery] = useState('');
   const location = useLocation();
+  const navigate = useNavigate();
+
+  const { data: healthData } = useQuery({
+    queryKey: ['system-healthz'],
+    queryFn: () => apiRequest('/v1/healthz'),
+    refetchInterval: 30000,
+  });
+
+  const { data: aiCfgData } = useQuery({
+    queryKey: ['ai-config'],
+    queryFn: () => apiRequest('/api/v1/ai-monitoring/config'),
+  });
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   const visibleNav = NAV_ITEMS.filter((item) => hasRole(...item.roles));
   const activeNav = visibleNav.find((i) => i.to === location.pathname) || visibleNav[0];
+
+  const commandActions = [
+    ...visibleNav.map((item) => ({
+      id: `nav-${item.to}`,
+      label: `Go to ${item.label}`,
+      hint: item.to,
+      icon: item.icon,
+      run: () => navigate(item.to),
+    })),
+    {
+      id: 'toggle-theme',
+      label: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`,
+      hint: 'Appearance',
+      icon: theme === 'dark' ? Sun : Moon,
+      run: () => toggleTheme(),
+    },
+    {
+      id: 'open-docs',
+      label: 'Open Swagger OpenAPI Docs',
+      hint: '/api/docs',
+      icon: Sliders,
+      run: () => window.open('/api/docs', '_blank', 'noopener,noreferrer'),
+    },
+  ].filter((a) => a.label.toLowerCase().includes(cmdQuery.toLowerCase()));
+
+  const aiCfg = aiCfgData?.config;
+  const dbOk = healthData?.status === 'ok';
 
   const SidebarContent = () => (
     <div className="flex h-full flex-col justify-between p-4">
@@ -115,12 +173,10 @@ export function AppShell() {
 
   return (
     <div className="flex min-h-screen bg-background text-foreground">
-      {/* Desktop Sidebar */}
       <aside className="hidden w-64 shrink-0 border-r border-border bg-card/70 backdrop-blur-md lg:block">
         <SidebarContent />
       </aside>
 
-      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="fixed inset-0 bg-black/50" onClick={() => setMobileOpen(false)} />
@@ -137,9 +193,8 @@ export function AppShell() {
         </div>
       )}
 
-      {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-card/75 px-4 backdrop-blur-md lg:px-6">
+        <header className="sticky top-0 z-30 flex h-14 items-center justify-between gap-2 border-b border-border bg-card/75 px-4 backdrop-blur-md lg:px-6">
           <div className="flex items-center gap-3">
             <Button
               variant="ghost"
@@ -158,9 +213,39 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-2">
-            <Badge variant="outline" className="hidden font-mono text-[10px] sm:inline-flex">
-              /v1/* Challenge Ready
-            </Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setPaletteOpen(true)}
+              className="hidden h-8 gap-2 text-xs text-muted-foreground md:inline-flex"
+            >
+              <Search className="h-3.5 w-3.5" />
+              <span>Quick jump</span>
+              <kbd className="rounded bg-muted px-1.5 py-0.5 font-mono text-[10px]">
+                <Command className="inline h-2.5 w-2.5" />K
+              </kbd>
+            </Button>
+
+            <button
+              type="button"
+              onClick={() => navigate('/ai-config')}
+              className="hidden items-center gap-1.5 rounded-full border border-border bg-background/70 px-2.5 py-1 text-[11px] hover:border-primary/40 sm:inline-flex"
+              title="View AI & Database status"
+            >
+              <span
+                className={cn(
+                  'h-2 w-2 rounded-full',
+                  dbOk ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500',
+                )}
+              />
+              <span className="font-medium">{dbOk ? 'Neon DB' : 'Connecting'}</span>
+              {aiCfg && (
+                <span className="font-mono text-[10px] text-muted-foreground">
+                  · {aiCfg.hasApiKey ? `${aiCfg.provider}/${aiCfg.model}` : 'Fallback'}
+                </span>
+              )}
+            </button>
+
             <Button
               variant="outline"
               size="icon"
@@ -184,6 +269,47 @@ export function AppShell() {
           </motion.div>
         </main>
       </div>
+
+      {/* Quick Command Palette */}
+      <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>
+        <DialogContent title="Command Palette" description="Jump to any module or trigger a workspace action.">
+          <div className="space-y-3">
+            <Input
+              autoFocus
+              placeholder="Type a command or page name..."
+              value={cmdQuery}
+              onChange={(e) => setCmdQuery(e.target.value)}
+            />
+            <div className="max-h-72 divide-y divide-border overflow-y-auto rounded-xl border border-border">
+              {commandActions.length === 0 ? (
+                <p className="p-4 text-center text-xs text-muted-foreground">No matching commands.</p>
+              ) : (
+                commandActions.map((act) => {
+                  const Icon = act.icon;
+                  return (
+                    <button
+                      key={act.id}
+                      type="button"
+                      onClick={() => {
+                        act.run();
+                        setPaletteOpen(false);
+                        setCmdQuery('');
+                      }}
+                      className="flex w-full items-center justify-between px-3.5 py-2.5 text-left text-xs hover:bg-accent"
+                    >
+                      <span className="flex items-center gap-2.5 font-medium">
+                        <Icon className="h-3.5 w-3.5 text-primary" />
+                        {act.label}
+                      </span>
+                      <span className="font-mono text-[10px] text-muted-foreground">{act.hint}</span>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

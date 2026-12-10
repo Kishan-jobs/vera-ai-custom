@@ -36,6 +36,11 @@ export function AiConfigPage() {
     queryFn: () => apiRequest('/api/v1/triggers'),
   });
 
+  const { data: custData } = useQuery({
+    queryKey: ['customers-preview'],
+    queryFn: () => apiRequest('/api/v1/merchants/customers'),
+  });
+
   const [cfgForm, setCfgForm] = useState({
     provider: 'gemini',
     model: 'gemini-2.0-flash',
@@ -82,7 +87,7 @@ export function AiConfigPage() {
     }
   }, [activeForKey]);
 
-  const [previewReq, setPreviewReq] = useState({ merchantId: '', triggerId: '' });
+  const [previewReq, setPreviewReq] = useState({ merchantId: '', triggerId: '', customerId: '' });
   const [previewRes, setPreviewRes] = useState(null);
 
   const saveConfigMutation = useMutation({
@@ -125,13 +130,14 @@ export function AiConfigPage() {
   const providerModels = supported[cfgForm.provider]?.models || [cfgForm.model];
   const merchants = merchData?.items || [];
   const triggers = trigData?.items || [];
+  const customers = custData?.items || [];
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="text-lg font-bold tracking-tight">AI Models & Prompt Studio</h2>
         <p className="text-xs text-muted-foreground">
-          Configure provider-independent LLM adapters, versioned prompts, and live composition previews
+          Configure provider-independent LLM adapters, versioned prompts, and live 4-context composition previews
         </p>
       </div>
 
@@ -142,7 +148,6 @@ export function AiConfigPage() {
           <TabsTrigger value="playground">Live Compose Playground</TabsTrigger>
         </TabsList>
 
-        {/* Provider Tab */}
         <TabsContent value="provider">
           <Card>
             <CardHeader>
@@ -150,7 +155,7 @@ export function AiConfigPage() {
                 <div>
                   <CardTitle>Active LLM Provider Configuration</CardTitle>
                   <CardDescription>
-                    API keys remain strictly server-side in backend .env or encrypted server storage
+                    API keys remain strictly server-side in backend .env or AES-256-GCM encrypted storage
                   </CardDescription>
                 </div>
                 {cfgData?.config?.hasApiKey ? (
@@ -186,10 +191,7 @@ export function AiConfigPage() {
                 </div>
                 <div>
                   <label className="mb-1 block font-medium">Model</label>
-                  <Select
-                    value={cfgForm.model}
-                    onChange={(e) => setCfgForm({ ...cfgForm, model: e.target.value })}
-                  >
+                  <Select value={cfgForm.model} onChange={(e) => setCfgForm({ ...cfgForm, model: e.target.value })}>
                     {providerModels.map((m) => (
                       <option key={m} value={m}>
                         {m}
@@ -249,10 +251,7 @@ export function AiConfigPage() {
 
               {hasRole('ADMIN', 'MANAGER') && (
                 <div className="flex justify-end">
-                  <Button
-                    onClick={() => saveConfigMutation.mutate(cfgForm)}
-                    disabled={saveConfigMutation.isPending}
-                  >
+                  <Button onClick={() => saveConfigMutation.mutate(cfgForm)} disabled={saveConfigMutation.isPending}>
                     Save AI Configuration
                   </Button>
                 </div>
@@ -261,7 +260,6 @@ export function AiConfigPage() {
           </Card>
         </TabsContent>
 
-        {/* Prompts Tab */}
         <TabsContent value="prompts">
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <Card>
@@ -269,10 +267,7 @@ export function AiConfigPage() {
                 <CardTitle className="text-sm">Prompt Keys & Versions</CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 text-xs">
-                <Select
-                  value={selectedPromptKey}
-                  onChange={(e) => setSelectedPromptKey(e.target.value)}
-                >
+                <Select value={selectedPromptKey} onChange={(e) => setSelectedPromptKey(e.target.value)}>
                   <option value="compose_message">compose_message</option>
                   <option value="action_reply">action_reply</option>
                   <option value="conversation_reply">conversation_reply</option>
@@ -282,10 +277,7 @@ export function AiConfigPage() {
                   {prompts
                     .filter((p) => p.key === selectedPromptKey)
                     .map((p) => (
-                      <div
-                        key={p.id}
-                        className="flex items-center justify-between rounded-lg border border-border p-2.5"
-                      >
+                      <div key={p.id} className="flex items-center justify-between rounded-lg border border-border p-2.5">
                         <div>
                           <p className="font-semibold">v{p.version} · {p.name}</p>
                           <p className="text-[10px] text-muted-foreground">{p.createdBy || 'system seed'}</p>
@@ -296,11 +288,7 @@ export function AiConfigPage() {
                           </Badge>
                         ) : (
                           hasRole('ADMIN', 'MANAGER') && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => activatePromptMutation.mutate(p.id)}
-                            >
+                            <Button size="sm" variant="outline" onClick={() => activatePromptMutation.mutate(p.id)}>
                               Activate
                             </Button>
                           )
@@ -366,7 +354,6 @@ export function AiConfigPage() {
           </div>
         </TabsContent>
 
-        {/* Playground Tab */}
         <TabsContent value="playground">
           <Card>
             <CardHeader>
@@ -375,13 +362,13 @@ export function AiConfigPage() {
                 4-Context Composition Preview
               </CardTitle>
               <CardDescription>
-                Runs the active LLM provider (or deterministic fallback) without creating a conversation
+                Combines Category + Merchant + Trigger + optional Customer through the active LLM or deterministic fallback
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <div>
-                  <label className="mb-1 block font-medium">Select Merchant</label>
+                  <label className="mb-1 block font-medium">Merchant Context</label>
                   <Select
                     value={previewReq.merchantId || merchants[0]?.externalId || ''}
                     onChange={(e) => setPreviewReq({ ...previewReq, merchantId: e.target.value })}
@@ -394,7 +381,7 @@ export function AiConfigPage() {
                   </Select>
                 </div>
                 <div>
-                  <label className="mb-1 block font-medium">Select Trigger</label>
+                  <label className="mb-1 block font-medium">Trigger Context</label>
                   <Select
                     value={previewReq.triggerId || triggers[0]?.externalId || ''}
                     onChange={(e) => setPreviewReq({ ...previewReq, triggerId: e.target.value })}
@@ -406,6 +393,20 @@ export function AiConfigPage() {
                     ))}
                   </Select>
                 </div>
+                <div>
+                  <label className="mb-1 block font-medium">Customer Context (Optional)</label>
+                  <Select
+                    value={previewReq.customerId}
+                    onChange={(e) => setPreviewReq({ ...previewReq, customerId: e.target.value })}
+                  >
+                    <option value="">None (Merchant-facing)</option>
+                    {customers.map((c) => (
+                      <option key={c.externalId} value={c.externalId}>
+                        {c.name} ({c.externalId})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
               </div>
 
               <Button
@@ -413,16 +414,17 @@ export function AiConfigPage() {
                   previewMutation.mutate({
                     merchantId: previewReq.merchantId || merchants[0]?.externalId,
                     triggerId: previewReq.triggerId || triggers[0]?.externalId,
+                    customerId: previewReq.customerId || null,
                   })
                 }
                 disabled={previewMutation.isPending || merchants.length === 0 || triggers.length === 0}
               >
                 <Play className="h-3.5 w-3.5" />
-                {previewMutation.isPending ? 'Composing...' : 'Run Composition Preview'}
+                {previewMutation.isPending ? 'Composing...' : 'Run 4-Context Preview'}
               </Button>
 
               {previewRes && (
-                <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-2">
+                <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-4">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge variant={previewRes.usedFallback ? 'warning' : 'default'}>
                       {previewRes.usedFallback ? 'Deterministic Fallback' : 'LLM Output'}
@@ -434,6 +436,9 @@ export function AiConfigPage() {
                   <p className="text-[11px] text-muted-foreground">
                     <strong>Rationale:</strong> {previewRes.rationale}
                   </p>
+                  <pre className="overflow-auto rounded-lg border border-border bg-card p-3 font-mono text-[11px]">
+                    {JSON.stringify(previewRes, null, 2)}
+                  </pre>
                 </div>
               )}
             </CardContent>

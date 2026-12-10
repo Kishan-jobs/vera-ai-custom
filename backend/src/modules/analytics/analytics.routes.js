@@ -5,11 +5,17 @@ import { authenticate } from '../../middleware/auth.middleware.js';
 export const analyticsRouter = Router();
 analyticsRouter.use(authenticate);
 
-analyticsRouter.get('/overview', async (_req, res, next) => {
+analyticsRouter.get('/overview', async (req, res, next) => {
   try {
+    const days = Math.min(Math.max(Number(req.query.days) || 7, 1), 90);
+    const source = String(req.query.source || 'all');
+    const sourceFilter = source === 'live' ? { isDemo: false } : source === 'demo' ? { isDemo: true } : {};
+    const sinceDate = new Date(Date.now() - days * 86400 * 1000);
+
     const [
       merchantCount,
       demoMerchantCount,
+      totalMerchantAll,
       categoryCount,
       triggerCount,
       pendingTriggerCount,
@@ -19,18 +25,21 @@ analyticsRouter.get('/overview', async (_req, res, next) => {
       aiLogs,
       messages,
       triggers,
+      recentLogs,
     ] = await Promise.all([
-      prisma.merchant.count(),
+      prisma.merchant.count({ where: sourceFilter }),
       prisma.merchant.count({ where: { isDemo: true } }),
-      prisma.category.count(),
-      prisma.trigger.count(),
-      prisma.trigger.count({ where: { status: 'PENDING' } }),
-      prisma.conversation.count(),
-      prisma.conversation.count({ where: { isActive: true } }),
-      prisma.message.count(),
+      prisma.merchant.count(),
+      prisma.category.count({ where: sourceFilter }),
+      prisma.trigger.count({ where: sourceFilter }),
+      prisma.trigger.count({ where: { ...sourceFilter, status: 'PENDING' } }),
+      prisma.conversation.count({ where: sourceFilter }),
+      prisma.conversation.count({ where: { ...sourceFilter, isActive: true } }),
+      prisma.message.count({ where: { conversation: sourceFilter } }),
       prisma.aiExecutionLog.findMany({
+        where: { ...sourceFilter, createdAt: { gte: sinceDate } },
         orderBy: { createdAt: 'desc' },
-        take: 200,
+        take: 400,
         select: {
           status: true,
           provider: true,
@@ -43,8 +52,9 @@ analyticsRouter.get('/overview', async (_req, res, next) => {
         },
       }),
       prisma.message.findMany({
+        where: { conversation: sourceFilter, createdAt: { gte: sinceDate } },
         orderBy: { createdAt: 'desc' },
-        take: 300,
+        take: 500,
         select: {
           senderRole: true,
           detectedIntent: true,
@@ -53,7 +63,26 @@ analyticsRouter.get('/overview', async (_req, res, next) => {
         },
       }),
       prisma.trigger.findMany({
+        where: sourceFilter,
         select: { kind: true, status: true, urgency: true, isDemo: true },
+      }),
+      prisma.aiExecutionLog.findMany({
+        where: sourceFilter,
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+        select: {
+          id: true,
+          operation: true,
+          provider: true,
+          model: true,
+          status: true,
+          triggerKind: true,
+          merchantExternalId: true,
+          conversationId: true,
+          latencyMs: true,
+          isDemo: true,
+          createdAt: true,
+        },
       }),
     ]);
 
@@ -85,10 +114,10 @@ analyticsRouter.get('/overview', async (_req, res, next) => {
       .slice(0, 8);
 
     const dayBuckets = {};
-    for (let i = 6; i >= 0; i--) {
+    for (let i = days - 1; i >= 0; i--) {
       const d = new Date(Date.now() - i * 86400 * 1000);
       const key = d.toISOString().slice(0, 10);
-      dayBuckets[key] = { date: key, llm: 0, fallback: 0, messages: 0 };
+      dayBuckets[key] = { date: key, label: key.slice(5), llm: 0, fallback: 0, messages: 0 };
     }
     for (const log of aiLogs) {
       const key = log.createdAt.toISOString().slice(0, 10);
@@ -105,9 +134,10 @@ analyticsRouter.get('/overview', async (_req, res, next) => {
     }
 
     res.json({
+      filters: { days, source },
       kpis: {
         merchants: merchantCount,
-        liveMerchants: merchantCount - demoMerchantCount,
+        liveMerchants: totalMerchantAll - demoMerchantCount,
         demoMerchants: demoMerchantCount,
         categories: categoryCount,
         triggers: triggerCount,
@@ -125,6 +155,7 @@ analyticsRouter.get('/overview', async (_req, res, next) => {
         intentDistribution,
         triggerDistribution,
       },
+      recentActivity: recentLogs,
       hasDemoData: demoMerchantCount > 0,
     });
   } catch (err) {
