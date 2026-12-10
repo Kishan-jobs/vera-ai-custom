@@ -2,6 +2,7 @@ import { motion } from 'framer-motion';
 import { ArrowRight, Bot, ShieldCheck, Sparkles, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { GITHUB_REPO_URL, GitHubIcon } from '../components/common/GitHubIcon.jsx';
 import { Button } from '../components/ui/button.jsx';
 import { Card, CardContent } from '../components/ui/card.jsx';
 import { Input } from '../components/ui/input.jsx';
@@ -74,9 +75,20 @@ export function LoginPage() {
           </div>
         </div>
 
-        <p className="relative z-10 text-xs text-muted-foreground">
-          Node.js · Express · PostgreSQL · Prisma · React · Gemini API
-        </p>
+        <div className="relative z-10 flex items-center justify-between gap-4">
+          <p className="text-xs text-muted-foreground">
+            Node.js · Express · PostgreSQL · Prisma · React · Gemini API
+          </p>
+          <a
+            href={GITHUB_REPO_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-background/70 px-3 py-1.5 text-xs font-medium text-foreground transition hover:border-primary/50 hover:bg-accent"
+          >
+            <GitHubIcon className="h-4 w-4" />
+            <span>GitHub Repo</span>
+          </a>
+        </div>
       </div>
 
       {/* Right Sign-In Form */}
@@ -88,11 +100,23 @@ export function LoginPage() {
         >
           <Card className="shadow-xl">
             <CardContent className="p-7">
-              <div className="mb-6">
-                <h2 className="text-xl font-bold tracking-tight">Sign in to VeraAI</h2>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Authenticate with your workspace role credentials
-                </p>
+              <div className="mb-6 flex items-start justify-between gap-3">
+                <div>
+                  <h2 className="text-xl font-bold tracking-tight">Sign in to VeraAI</h2>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Authenticate with your workspace role credentials
+                  </p>
+                </div>
+                <a
+                  href={GITHUB_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="View source code on GitHub"
+                  aria-label="View source code on GitHub"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-border bg-background text-foreground transition hover:border-primary/50 hover:bg-accent lg:hidden"
+                >
+                  <GitHubIcon className="h-4 w-4" />
+                </a>
               </div>
 
               <form onSubmit={handleSubmit} className="space-y-4">

@@ -25,6 +25,7 @@ import { useAuth } from '../../context/AuthContext.jsx';
 import { useTheme } from '../../context/ThemeContext.jsx';
 import { apiRequest } from '../../lib/api.js';
 import { cn } from '../../lib/utils.js';
+import { GITHUB_REPO_URL, GitHubIcon } from '../common/GitHubIcon.jsx';
 import { Badge } from '../ui/badge.jsx';
 import { Button } from '../ui/button.jsx';
 import { Dialog, DialogContent } from '../ui/dialog.jsx';
@@ -97,6 +98,13 @@ export function AppShell() {
       icon: Sliders,
       run: () => window.open('/api/docs', '_blank', 'noopener,noreferrer'),
     },
+    {
+      id: 'open-github',
+      label: 'Open GitHub Repository',
+      hint: 'GitHub',
+      icon: GitHubIcon,
+      run: () => window.open(GITHUB_REPO_URL, '_blank', 'noopener,noreferrer'),
+    },
   ].filter((a) => a.label.toLowerCase().includes(cmdQuery.toLowerCase()));
 
   const aiCfg = aiCfgData?.config;
@@ -144,7 +152,20 @@ export function AppShell() {
         </nav>
       </div>
 
-      <div className="space-y-3 border-t border-border pt-4">
+      <div className="space-y-2 border-t border-border pt-4">
+        <a
+          href={GITHUB_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="flex items-center justify-between rounded-xl border border-border/80 bg-background/60 px-3 py-2 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-foreground"
+        >
+          <span className="flex items-center gap-2">
+            <GitHubIcon className="h-3.5 w-3.5" />
+            GitHub Source
+          </span>
+          <span className="font-mono text-[10px]">Repo ↗</span>
+        </a>
+
         <a
           href="/api/docs"
           target="_blank"
@@ -245,6 +266,18 @@ export function AppShell() {
                 </span>
               )}
             </button>
+
+            <Button variant="outline" size="icon" asChild>
+              <a
+                href={GITHUB_REPO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="View source on GitHub"
+                title="View source on GitHub"
+              >
+                <GitHubIcon className="h-4 w-4" />
+              </a>
+            </Button>
 
             <Button
               variant="outline"
